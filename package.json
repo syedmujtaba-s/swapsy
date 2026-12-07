@@ -15,7 +15,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/syedmujtaba-s/claude-account-switcher"
+    "url": "https://github.com/syedmujtaba-s/swapsy"
   },
   "engines": {
     "vscode": "^1.90.0"

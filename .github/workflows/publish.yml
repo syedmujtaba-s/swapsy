@@ -13,15 +13,17 @@ jobs:
       contents: write # create the GitHub release
       id-token: write # Marketplace trusted publishing
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false # nothing here needs git auth; keep the write token off disk
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Tag matches package.json version
         run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
       - run: node test.js
-      - run: npx --yes @vscode/vsce package
-      - run: npx --yes @vscode/vsce publish --oidc --packagePath *.vsix
+      - run: npx --yes @vscode/vsce@4.1.1 package
+      - run: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath *.vsix
       - run: gh release create "$GITHUB_REF_NAME" *.vsix --title "$GITHUB_REF_NAME" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

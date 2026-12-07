@@ -13,7 +13,7 @@ An account button appears at the bottom right of the status bar.
 Installed an earlier `.vsix` (it shows as **Claude Account Switcher** in Extensions)? Uninstall it first, or you get two buttons.
 Your accounts are kept: they live in your settings, not in the extension.
 
-Without the Marketplace: download the `.vsix` from [Releases](https://github.com/syedmujtaba-s/claude-account-switcher/releases/latest),
+Without the Marketplace: download the `.vsix` from [Releases](https://github.com/syedmujtaba-s/swapsy/releases/latest),
 then in Extensions click the `...` menu, choose **Install from VSIX...** and pick the file.
 
 ## Use
