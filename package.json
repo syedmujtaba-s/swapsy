@@ -1,0 +1,46 @@
+{
+  "name": "claude-account-switcher",
+  "displayName": "Claude Account Switcher",
+  "description": "Status bar button to switch which account the Claude Code extension uses.",
+  "version": "1.2.0",
+  "publisher": "local",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/syedmujtaba-s/claude-account-switcher"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "files": [
+    "extension.js"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "claudeAccountSwitcher.switch",
+        "title": "Claude: Switch Account"
+      }
+    ],
+    "configuration": {
+      "title": "Claude Account Switcher",
+      "properties": {
+        "claudeAccountSwitcher.accounts": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Account label -> CLAUDE_CONFIG_DIR path. \"Add account…\" in the switcher fills this in. An empty path means Claude Code's default login (no CLAUDE_CONFIG_DIR); with nothing configured it is listed as \"Default\"."
+        }
+      }
+    }
+  }
+}
