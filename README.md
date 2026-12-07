@@ -1,16 +1,16 @@
-# Claude Account Switcher
+# Swapsy
 
-A status bar button that switches which account the Claude Code extension in VS Code uses.
+Claude Code account switcher: a status bar button that switches which account the Claude Code extension in VS Code uses.
 Each account keeps its own login in its own folder, so you sign in once per account and then just switch.
 
 Needs the Claude Code extension installed.
 
 ## Install
 
-In VS Code open Extensions (Ctrl+Shift+X), search **Claude Account Switcher by Mujtaba** and click **Install**.
+In VS Code open Extensions (Ctrl+Shift+X), search **Swapsy** and click **Install**.
 An account button appears at the bottom right of the status bar.
 
-Installed the older 1.2.0 `.vsix` before? Uninstall that one first, or you get two buttons.
+Installed an earlier `.vsix` (it shows as **Claude Account Switcher** in Extensions)? Uninstall it first, or you get two buttons.
 Your accounts are kept: they live in your settings, not in the extension.
 
 Without the Marketplace: download the `.vsix` from [Releases](https://github.com/syedmujtaba-s/claude-account-switcher/releases/latest),

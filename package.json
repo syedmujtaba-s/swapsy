@@ -1,7 +1,8 @@
 {
-  "name": "claude-account-switcher-by-mujtaba",
-  "displayName": "Claude Account Switcher by Mujtaba",
-  "description": "Status bar button to switch which account the Claude Code extension uses.",
+  "name": "swapsy",
+  "displayName": "Swapsy",
+  "description": "Claude Code account switcher: a status bar button to switch which account the Claude Code extension uses.",
+  "keywords": ["claude", "claude code", "account switcher", "multiple accounts", "switch account"],
   "version": "1.2.1",
   "publisher": "syedmujtaba-s",
   "icon": "icon.png",
@@ -29,11 +30,11 @@
     "commands": [
       {
         "command": "claudeAccountSwitcher.switch",
-        "title": "Claude: Switch Account"
+        "title": "Swapsy: Switch Claude Account"
       }
     ],
     "configuration": {
-      "title": "Claude Account Switcher",
+      "title": "Swapsy",
       "properties": {
         "claudeAccountSwitcher.accounts": {
           "type": "object",

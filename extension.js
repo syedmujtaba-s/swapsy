@@ -105,7 +105,7 @@ async function setAccount(label, dir) {
 async function pickAccount() {
   const host = checkHost();
   if (!host.ok) {
-    vscode.window.showWarningMessage(`Claude Account Switcher: ${host.message}`);
+    vscode.window.showWarningMessage(`Swapsy: ${host.message}`);
     return;
   }
 
