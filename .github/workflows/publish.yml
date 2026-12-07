@@ -1,0 +1,27 @@
+# Release: npm version patch && git push --follow-tags
+# A Trusted Publishing policy on the Marketplace names this repo and this file, so no token is stored here.
+name: Publish
+
+on:
+  push:
+    tags: ['v*']
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub release
+      id-token: write # Marketplace trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tag matches package.json version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: node test.js
+      - run: npx --yes @vscode/vsce package
+      - run: npx --yes @vscode/vsce publish --oidc --packagePath *.vsix
+      - run: gh release create "$GITHUB_REF_NAME" *.vsix --title "$GITHUB_REF_NAME" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
