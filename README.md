@@ -7,9 +7,14 @@ Needs the Claude Code extension installed.
 
 ## Install
 
-1. Download the `.vsix` file from this repo's [Releases](https://github.com/syedmujtaba-s/claude-account-switcher/releases/latest) page.
-2. In VS Code open Extensions (Ctrl+Shift+X), click the `...` menu at the top, choose **Install from VSIX...**, pick the `.vsix` file.
-3. An account button appears at the bottom right of the status bar.
+In VS Code open Extensions (Ctrl+Shift+X), search **Claude Account Switcher by Mujtaba** and click **Install**.
+An account button appears at the bottom right of the status bar.
+
+Installed the older 1.2.0 `.vsix` before? Uninstall that one first, or you get two buttons.
+Your accounts are kept: they live in your settings, not in the extension.
+
+Without the Marketplace: download the `.vsix` from [Releases](https://github.com/syedmujtaba-s/claude-account-switcher/releases/latest),
+then in Extensions click the `...` menu, choose **Install from VSIX...** and pick the file.
 
 ## Use
 

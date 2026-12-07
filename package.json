@@ -1,10 +1,10 @@
 {
   "name": "claude-account-switcher",
-  "displayName": "Claude Account Switcher",
+  "displayName": "Claude Account Switcher by Mujtaba",
   "description": "Status bar button to switch which account the Claude Code extension uses.",
-  "version": "1.2.0",
-  "publisher": "local",
-  "private": true,
+  "version": "1.2.1",
+  "publisher": "syedmujtaba-s",
+  "icon": "icon.png",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -22,6 +22,7 @@
   "main": "./extension.js",
   "files": [
     "extension.js",
+    "icon.png",
     "LICENSE"
   ],
   "contributes": {

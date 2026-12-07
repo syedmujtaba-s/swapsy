@@ -11,7 +11,7 @@ Score each section 1-5. Anything under 4 blocks the merge.
 
 ## 2. Project vision  (draft, 2026-12-07)
 - What this product is for: a tiny VS Code extension that switches the Claude Code extension between several
-  logged-in accounts from the status bar, one sign-in per account, shareable as a .vsix with friends.
+  logged-in accounts from the status bar, one sign-in per account, installable from the VS Code Marketplace (publisher syedmujtaba-s), with the .vsix on GitHub Releases as a fallback.
 - Non-negotiables: never deletes or overwrites a login folder; never drops the user's other
   `claudeCode.environmentVariables`; no personal paths baked into the shipped package; works on a fresh install with no setup.
 - Things we deliberately do NOT do: no dependencies or build step (plain extension.js); no login code of our own,
