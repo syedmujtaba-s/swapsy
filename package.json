@@ -1,5 +1,5 @@
 {
-  "name": "claude-account-switcher",
+  "name": "claude-account-switcher-by-mujtaba",
   "displayName": "Claude Account Switcher by Mujtaba",
   "description": "Status bar button to switch which account the Claude Code extension uses.",
   "version": "1.2.1",
