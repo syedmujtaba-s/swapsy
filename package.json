@@ -21,7 +21,8 @@
   ],
   "main": "./extension.js",
   "files": [
-    "extension.js"
+    "extension.js",
+    "LICENSE"
   ],
   "contributes": {
     "commands": [
