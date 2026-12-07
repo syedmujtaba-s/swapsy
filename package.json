@@ -2,8 +2,14 @@
   "name": "swapsy",
   "displayName": "Swapsy",
   "description": "Claude Code account switcher: a status bar button to switch which account the Claude Code extension uses.",
-  "keywords": ["claude", "claude code", "account switcher", "multiple accounts", "switch account"],
-  "version": "1.2.1",
+  "keywords": [
+    "claude",
+    "claude code",
+    "account switcher",
+    "multiple accounts",
+    "switch account"
+  ],
+  "version": "1.2.2",
   "publisher": "syedmujtaba-s",
   "icon": "icon.png",
   "license": "MIT",
