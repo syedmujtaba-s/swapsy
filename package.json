@@ -5,6 +5,7 @@
   "version": "1.2.0",
   "publisher": "local",
   "private": true,
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/syedmujtaba-s/claude-account-switcher"
