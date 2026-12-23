@@ -9,13 +9,13 @@ Score each section 1-5. Anything under 4 blocks the merge.
 - Root cause fixed, not the symptom. Every caller of a changed function still works.
 - Trust boundaries validated. No secrets in code, no injection, no data-loss path, no accessibility regressions.
 
-## 2. Project vision  (draft, 2026-12-07)
+## 2. Project vision  (updated 2026-12-23)
 - What this product is for: a tiny VS Code extension that switches the Claude Code extension between several
   logged-in accounts from the status bar, one sign-in per account, installable from the VS Code Marketplace (publisher syedmujtaba-s), with the .vsix on GitHub Releases as a fallback.
-- Non-negotiables: never deletes or overwrites a login folder; never drops the user's other
+- Non-negotiables: never deletes or overwrites a login folder; never opens login files and makes no network calls; never drops the user's other
   `claudeCode.environmentVariables`; no personal paths baked into the shipped package; works on a fresh install with no setup.
 - Things we deliberately do NOT do: no dependencies or build step (plain extension.js); no login code of our own,
-  Claude Code's Sign in screen does it; no rename/remove UI while settings.json covers it.
+  Claude Code's Sign in screen does it.
 - The change moves toward what the request wants, not just what it literally says.
 - It does not add scope nobody asked for, and does not quietly narrow the scope that was asked for.
 

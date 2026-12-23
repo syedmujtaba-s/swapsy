@@ -15,12 +15,42 @@ function normalize(p) {
 
 // An empty path means Claude Code's own default: no CLAUDE_CONFIG_DIR at all. Setting it to
 // ~/.claude is not the same, Claude Code would then read ~/.claude/.claude.json instead of
-// ~/.claude.json. With nothing configured, list that default so a fresh install can go back to it.
+// ~/.claude.json.
 const DEFAULT_LOGIN = path.join(os.homedir(), '.claude');
 
+// The accounts exactly as saved, with a leading ~ spelled out: Claude Code ignores ~ paths.
+function savedAccounts() {
+  const saved = vscode.workspace.getConfiguration('claudeAccountSwitcher').get('accounts', {});
+  return Object.fromEntries(
+    Object.entries(saved).map(([label, dir]) => [
+      label,
+      String(dir || '').replace(/^~(?=$|[\\/])/, () => os.homedir()),
+    ])
+  );
+}
+
+// The saved accounts (just the default login on a fresh install) plus the one in use, if it is
+// missing, such as a folder set by hand. Without that row, switching away would lose it.
 function getAccounts() {
-  const accounts = vscode.workspace.getConfiguration('claudeAccountSwitcher').get('accounts', {});
-  return Object.keys(accounts).length ? accounts : { Default: '' };
+  const saved = savedAccounts();
+  const accounts = Object.keys(saved).length ? saved : { Default: '' };
+  const active = getActiveDir();
+  if (!labelFor(accounts, active)) {
+    let label = active ? path.basename(active) : 'Default';
+    while (label in accounts) label += ' (2)';
+    accounts[label] = active;
+  }
+  return accounts;
+}
+
+function saveAccounts(accounts) {
+  return vscode.workspace
+    .getConfiguration('claudeAccountSwitcher')
+    .update('accounts', accounts, vscode.ConfigurationTarget.Global);
+}
+
+function labelFor(accounts, dir) {
+  return Object.keys(accounts).find((label) => normalize(accounts[label]) === normalize(dir));
 }
 
 function folderFor(name) {
@@ -28,20 +58,23 @@ function folderFor(name) {
   return path.join(os.homedir(), `.claude-${slug}`);
 }
 
+// Claude Code accepts a list of { name, value } and also a plain { NAME: value } object.
 function getEnvVars() {
   const raw = vscode.workspace.getConfiguration(CLAUDE_SECTION).get(ENV_KEY, []);
-  return Array.isArray(raw) ? raw : [];
+  if (Array.isArray(raw)) return raw;
+  return Object.entries(raw || {}).map(([name, value]) => ({ name, value }));
 }
 
+function isConfigDir(e) {
+  if (!e) return false;
+  const name = String(e.name);
+  return (process.platform === 'win32' ? name.toUpperCase() : name) === CONFIG_DIR;
+}
+
+// As Claude Code reads it: paths that are not absolute are ignored, and the last entry left wins.
 function getActiveDir() {
-  const entry = getEnvVars().find((e) => e && e.name === CONFIG_DIR);
-  return entry ? entry.value : undefined;
-}
-
-function getActiveLabel() {
-  const active = normalize(getActiveDir());
-  const accounts = getAccounts();
-  return Object.keys(accounts).find((label) => normalize(accounts[label]) === active);
+  const dirs = getEnvVars().filter(isConfigDir).map((e) => String(e.value || ''));
+  return dirs.filter((dir) => path.isAbsolute(dir)).pop() || '';
 }
 
 function isLoggedIn(dir) {
@@ -80,26 +113,30 @@ function checkHost() {
 
 async function setAccount(label, dir) {
   // Preserve any other env vars the user set; only swap CLAUDE_CONFIG_DIR (removed for the default).
-  const others = getEnvVars().filter((e) => !e || e.name !== CONFIG_DIR);
+  const others = getEnvVars().filter((e) => !isConfigDir(e));
   const next = dir ? [...others, { name: CONFIG_DIR, value: dir }] : others;
 
   await vscode.workspace
     .getConfiguration(CLAUDE_SECTION)
     .update(ENV_KEY, next, vscode.ConfigurationTarget.Global);
+}
 
-  // Claude Code's own Sign in screen logs in with this env, so the login lands in `dir`.
-  const signIn = isLoggedIn(dir) ? '' : ' Then sign in from the Claude panel; the login is saved to this account.';
+const reloadWindow = () => vscode.commands.executeCommand('workbench.action.reloadWindow');
 
-  // The Claude extension reads CLAUDE_CONFIG_DIR only when it spawns its process,
-  // so the switch is inert until the window reloads.
-  const choice = await vscode.window.showInformationMessage(
-    `Claude account set to ${label}. Reload the window to apply it.${signIn}`,
-    'Reload Window',
-    'Later'
+// Claude Code hands a sign-in to a chat that is already open, and that chat still uses the previous
+// account's folder. So an account without a login needs the reload first, agreed before anything changes.
+async function confirmReload(label) {
+  const choice = await vscode.window.showWarningMessage(
+    `Switch to ${label} and reload this window?`,
+    {
+      modal: true,
+      detail:
+        'After the reload, sign in from the Claude panel in this window. Signing in without the reload can ' +
+        'replace the login of the account you are using now.\n\nThe reload stops Claude work running in this window.',
+    },
+    'Reload Window'
   );
-  if (choice === 'Reload Window') {
-    await vscode.commands.executeCommand('workbench.action.reloadWindow');
-  }
+  return choice === 'Reload Window';
 }
 
 async function pickAccount() {
@@ -111,7 +148,7 @@ async function pickAccount() {
 
   const accounts = getAccounts();
   const labels = Object.keys(accounts);
-  const activeLabel = getActiveLabel();
+  const activeLabel = labelFor(accounts, getActiveDir());
   const items = labels.map((label) => ({
     label: label === activeLabel ? `$(check) ${label}` : `$(blank) ${label}`,
     description: accounts[label] || 'default login, no CLAUDE_CONFIG_DIR',
@@ -133,7 +170,24 @@ async function pickAccount() {
   if (picked.add) return addAccount(accounts);
   if (picked.account === activeLabel) return;
 
-  await setAccount(picked.account, accounts[picked.account]);
+  const label = picked.account;
+  const dir = accounts[label];
+  if (dir && !path.isAbsolute(dir)) {
+    vscode.window.showWarningMessage(`Swapsy: "${label}" needs a full folder path in settings, not "${dir}".`);
+    return;
+  }
+
+  const needsSignIn = !isLoggedIn(dir);
+  if (needsSignIn && !(await confirmReload(label))) return;
+  if (!(activeLabel in savedAccounts())) await saveAccounts(accounts);
+  await setAccount(label, dir);
+  if (needsSignIn) return reloadWindow();
+
+  const choice = await vscode.window.showInformationMessage(
+    `Claude account set to ${label}. New chats use it; chats already open keep their account until you reload the window.`,
+    'Reload Window'
+  );
+  if (choice === 'Reload Window') await reloadWindow();
 }
 
 // A new account is just a new CLAUDE_CONFIG_DIR: save it, switch to it, and the
@@ -158,11 +212,11 @@ async function addAccount(accounts) {
 
   const label = name.trim();
   const dir = folderFor(label);
+  if (!(await confirmReload(label))) return;
   fs.mkdirSync(dir, { recursive: true });
-  await vscode.workspace
-    .getConfiguration('claudeAccountSwitcher')
-    .update('accounts', { ...accounts, [label]: dir }, vscode.ConfigurationTarget.Global);
+  await saveAccounts({ ...getAccounts(), [label]: dir });
   await setAccount(label, dir);
+  await reloadWindow();
 }
 
 function activate(context) {
@@ -185,27 +239,15 @@ function activate(context) {
       return;
     }
 
-    const label = getActiveLabel();
     const dir = getActiveDir();
-
-    if (label) {
-      const warn = isLoggedIn(dir) ? '' : ' $(alert)';
-      item.text = `$(account) ${label}${warn}`;
-      item.tooltip =
-        `Claude Code account: ${label}\n${dir || 'default login, no CLAUDE_CONFIG_DIR'}\n` +
-        (isLoggedIn(dir) ? '' : 'Not logged in yet.\n') +
-        'Click to switch';
-      item.backgroundColor = undefined;
-    } else if (dir) {
-      item.text = '$(account) Claude: ?';
-      item.tooltip = `CLAUDE_CONFIG_DIR points somewhere unrecognized:\n${dir}\nClick to switch`;
-      item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
-    } else {
-      item.text = '$(account) Claude: default';
-      item.tooltip =
-        'No CLAUDE_CONFIG_DIR set — the Claude extension uses its default account.\nClick to switch';
-      item.backgroundColor = undefined;
-    }
+    const label = labelFor(getAccounts(), dir);
+    const loggedIn = isLoggedIn(dir);
+    item.text = `$(account) ${label}${loggedIn ? '' : ' $(alert)'}`;
+    item.tooltip =
+      `Claude Code account: ${label}\n${dir || 'default login, no CLAUDE_CONFIG_DIR'}\n` +
+      (loggedIn ? '' : 'Not logged in yet.\n') +
+      'Click to switch';
+    item.backgroundColor = undefined;
     item.show();
   };
 
@@ -213,7 +255,12 @@ function activate(context) {
 
   context.subscriptions.push(
     item,
-    vscode.commands.registerCommand('claudeAccountSwitcher.switch', pickAccount),
+    vscode.commands.registerCommand('claudeAccountSwitcher.switch', () => {
+      render();
+      return pickAccount();
+    }),
+    // Signing in happens in the browser and changes no setting; redraw when the window is back in focus.
+    vscode.window.onDidChangeWindowState(render),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (
         e.affectsConfiguration(`${CLAUDE_SECTION}.${ENV_KEY}`) ||

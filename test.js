@@ -9,7 +9,9 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'switcher-home-'));
 process.env.USERPROFILE = process.env.HOME = home;
 
 const settings = { 'claudeCode.environmentVariables': [{ name: 'OTHER', value: 'x' }] };
-const ui = { pick: null, input: null, validate: null, info: [] };
+const ui = { pick: null, input: null, validate: null, info: [], warn: [], answer: undefined, reloads: 0 };
+let item;
+let focus;
 let command;
 
 const vscode = {
@@ -32,13 +34,17 @@ const vscode = {
     onDidChange: () => ({}),
   },
   window: {
-    createStatusBarItem: () => ({ show() {}, hide() {} }),
+    createStatusBarItem: () => (item = { show() {}, hide() {} }),
+    onDidChangeWindowState: (fn) => (focus = fn),
     showQuickPick: async (items) => ui.pick(items),
     showInputBox: async (opts) => { ui.validate = opts.validateInput; return ui.input; },
-    showInformationMessage: async (msg) => { ui.info.push(msg); return 'Later'; },
-    showWarningMessage: async (msg) => { throw new Error(msg); },
+    showInformationMessage: async (msg) => { ui.info.push(msg); return undefined; },
+    showWarningMessage: async (msg) => { ui.warn.push(msg); return ui.answer; },
   },
-  commands: { registerCommand: (_id, fn) => (command = fn) },
+  commands: {
+    registerCommand: (_id, fn) => (command = fn),
+    executeCommand: async (id) => { if (id === 'workbench.action.reloadWindow') ui.reloads++; },
+  },
 };
 
 const load = Module._load;
@@ -50,7 +56,13 @@ require('./extension').activate({ subscriptions: [] });
   let shown;
   ui.pick = (items) => { shown = items; return items.find((i) => i.add); };
   ui.input = '  My Work ';
+  const before = JSON.stringify(settings);
   await command();
+  assert.strictEqual(JSON.stringify(settings), before, 'cancelling the reload changes nothing');
+  assert.ok(!fs.existsSync(path.join(home, '.claude-my-work')), 'cancelling creates no folder');
+  ui.answer = 'Reload Window';
+  await command();
+  assert.strictEqual(ui.reloads, 1);
 
   // Default is Claude Code's own login, ticked while CLAUDE_CONFIG_DIR is unset.
   assert.deepStrictEqual(shown.filter((i) => i.account).map((i) => i.label), ['$(check) Default']);
@@ -67,7 +79,13 @@ require('./extension').activate({ subscriptions: [] });
     { name: 'OTHER', value: 'x' },
     { name: 'CLAUDE_CONFIG_DIR', value: dir },
   ]);
-  assert.match(ui.info.pop(), /set to My Work\..*sign in from the Claude panel/);
+
+  // Signing in changes no setting; coming back to the window clears the warning.
+  focus();
+  assert.match(item.text, /My Work \$\(alert\)/);
+  fs.writeFileSync(path.join(dir, '.credentials.json'), 'secret');
+  focus();
+  assert.strictEqual(item.text, '$(account) My Work');
 
   // The new account is now active, and "my-work" would reuse its folder.
   ui.pick = (items) => { shown = items; };
@@ -78,11 +96,60 @@ require('./extension').activate({ subscriptions: [] });
   await command();
   assert.strictEqual(ui.validate('my-work'), 'Already used by "My Work".');
 
+  // An account that is already signed in switches without a forced reload.
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', '.credentials.json'), '');
   // Switching back to Default removes CLAUDE_CONFIG_DIR and keeps the other env vars.
   ui.pick = (items) => items.find((i) => i.account === 'Default');
   await command();
   assert.deepStrictEqual(settings['claudeCode.environmentVariables'], [{ name: 'OTHER', value: 'x' }]);
+  assert.strictEqual(ui.reloads, 1);
+  assert.match(ui.info.pop(), /set to Default\. New chats use it/);
+
+  // The object form keeps its other variables, and a folder set by hand is adopted, not lost.
+  const byHand = path.join(home, 'by-hand');
+  settings['claudeCode.environmentVariables'] = { PROXY: 'p', CLAUDE_CONFIG_DIR: byHand };
+  focus();
+  assert.match(item.text, /by-hand/);
+  await command();
+  assert.deepStrictEqual(settings['claudeCode.environmentVariables'], [{ name: 'PROXY', value: 'p' }]);
+  assert.strictEqual(settings['claudeAccountSwitcher.accounts']['by-hand'], byHand);
+
+  // The last entry wins; on Windows any letter case counts, and none is left behind.
+  settings['claudeCode.environmentVariables'] = [
+    { name: 'CLAUDE_CONFIG_DIR', value: byHand },
+    { name: process.platform === 'win32' ? 'claude_config_dir' : 'CLAUDE_CONFIG_DIR', value: dir },
+  ];
+  focus();
+  assert.strictEqual(item.text, '$(account) My Work');
+  await command();
+  assert.deepStrictEqual(settings['claudeCode.environmentVariables'], []);
+
+  // An entry Claude Code would ignore does not hide the valid one before it. With no saved accounts,
+  // a folder set by hand is listed next to Default.
+  settings['claudeAccountSwitcher.accounts'] = {};
+  settings['claudeCode.environmentVariables'] = [
+    { name: 'CLAUDE_CONFIG_DIR', value: byHand },
+    { name: 'CLAUDE_CONFIG_DIR', value: 'not/absolute' },
+  ];
+  ui.pick = (items) => { shown = items; };
+  await command();
+  assert.deepStrictEqual(shown.filter((i) => i.account).map((i) => i.account), ['Default', 'by-hand']);
+  settings['claudeCode.environmentVariables'] = [];
+
+  // ~ is spelled out; any other path that is not absolute is refused.
+  settings['claudeAccountSwitcher.accounts'] = { Default: '', Tilde: '~/.claude-my-work', Bad: 'x/y' };
+  ui.pick = (items) => items.find((i) => i.account === 'Tilde');
+  await command();
+  assert.strictEqual(path.normalize(settings['claudeCode.environmentVariables'][0].value), dir);
+  ui.pick = (items) => items.find((i) => i.account === 'Bad');
+  await command();
+  assert.match(ui.warn.pop(), /needs a full folder path/);
+  assert.strictEqual(settings['claudeCode.environmentVariables'].length, 1);
+
+  // No account folder or login was touched along the way.
+  assert.strictEqual(fs.readFileSync(path.join(dir, '.credentials.json'), 'utf8'), 'secret');
 
   fs.rmSync(home, { recursive: true, force: true });
-  console.log('ok: fresh install, add account, validation, switch');
+  console.log('ok: fresh install, add account, validation, switch, setting shapes, paths');
 })().catch((e) => { console.error(e); process.exit(1); });
