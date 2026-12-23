@@ -9,7 +9,8 @@ const home = fs.mkdtempSync(path.join(os.tmpdir(), 'switcher-home-'));
 process.env.USERPROFILE = process.env.HOME = home;
 
 const settings = { 'claudeCode.environmentVariables': [{ name: 'OTHER', value: 'x' }] };
-const ui = { pick: null, input: null, validate: null, info: [], warn: [], answer: undefined, reloads: 0 };
+const ui = { pick: null, input: null, validate: null, info: [], warn: [], answer: undefined, reloads: 0, share: undefined };
+const subscriptions = [];
 let item;
 let focus;
 let command;
@@ -20,6 +21,7 @@ const vscode = {
   QuickPickItemKind: { Separator: -1 },
   InputBoxValidationSeverity: { Info: 1 },
   ThemeColor: class {},
+  ThemeIcon: class {},
   workspace: {
     getConfiguration: (section) => ({
       get: (key, dflt) => settings[`${section}.${key}`] ?? dflt,
@@ -36,7 +38,24 @@ const vscode = {
   window: {
     createStatusBarItem: () => (item = { show() {}, hide() {} }),
     onDidChangeWindowState: (fn) => (focus = fn),
-    showQuickPick: async (items) => ui.pick(items),
+    // ui.pick returns a row, or { item, button } to press a button on a row.
+    createQuickPick: () => {
+      const on = {};
+      return {
+        onDidAccept: (fn) => (on.accept = fn),
+        onDidTriggerItemButton: (fn) => (on.button = fn),
+        onDidHide: (fn) => (on.hide = fn),
+        show() {
+          const picked = ui.pick(this.items);
+          if (picked && picked.button) return on.button(picked);
+          this.selectedItems = [picked];
+          return picked ? on.accept() : on.hide();
+        },
+        hide() { on.hide(); },
+        dispose() {},
+      };
+    },
+    showQuickPick: async (items) => items.find((i) => i.share === ui.share),
     showInputBox: async (opts) => { ui.validate = opts.validateInput; return ui.input; },
     showInformationMessage: async (msg) => { ui.info.push(msg); return undefined; },
     showWarningMessage: async (msg) => { ui.warn.push(msg); return ui.answer; },
@@ -49,7 +68,7 @@ const vscode = {
 
 const load = Module._load;
 Module._load = (req, ...rest) => (req === 'vscode' ? vscode : load(req, ...rest));
-require('./extension').activate({ subscriptions: [] });
+require('./extension').activate({ subscriptions });
 
 (async () => {
   // Fresh install: only Default (~/.claude) plus the add button.
@@ -147,9 +166,97 @@ require('./extension').activate({ subscriptions: [] });
   assert.match(ui.warn.pop(), /needs a full folder path/);
   assert.strictEqual(settings['claudeCode.environmentVariables'].length, 1);
 
+  // Adding asks about sharing once there are chats to share. Escape stops, sharing links, separate does not.
+  const mainChats = path.join(home, '.claude', 'projects');
+  fs.mkdirSync(mainChats);
+  fs.writeFileSync(path.join(mainChats, 'chat'), 'hello');
+  const addOne = async (name, share) => {
+    ui.pick = (items) => items.find((i) => i.add);
+    ui.input = name;
+    ui.share = share;
+    await command();
+    return path.join(home, `.claude-${name.toLowerCase()}`);
+  };
+  assert.ok(!fs.existsSync(await addOne('Shared', undefined)), 'escape adds nothing');
+  const shared = await addOne('Shared', true);
+  assert.strictEqual(fs.readFileSync(path.join(shared, 'projects', 'chat'), 'utf8'), 'hello');
+  assert.deepStrictEqual(fs.readdirSync(shared), ['projects']);
+  assert.deepStrictEqual(fs.readdirSync(await addOne('Apart', false)), []);
+
+  // The main account's chat retention comes along, or its old chats would be deleted. Nothing else does.
+  const mainSettings = path.join(home, '.claude', 'settings.json');
+  fs.writeFileSync(mainSettings, '{"cleanupPeriodDays":3650,"env":{"KEY":"x"}}');
+  const kept = await addOne('Kept', true);
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(kept, 'settings.json'), 'utf8')), { cleanupPeriodDays: 3650 });
+
+  // A failure, before or halfway through linking, adds nothing and leaves nothing behind.
+  const listed = JSON.stringify(settings);
+  fs.writeFileSync(mainSettings, '{broken');
+  await assert.rejects(addOne('Broken', true), /nothing was added\. ~\/\.claude\/settings\.json is not valid JSON\.$/);
+  assert.ok(!fs.existsSync(path.join(home, '.claude-broken')));
+  fs.writeFileSync(mainSettings, '{"cleanupPeriodDays":99}');
+  fs.mkdirSync(path.join(home, '.claude', 'skills'));
+  const link = fs.symlinkSync;
+  fs.symlinkSync = (from, to, type) => { if (/skills$/.test(to)) throw new Error('no'); return link(from, to, type); };
+  await assert.rejects(addOne('Halfway', true), /nothing was added/);
+  fs.symlinkSync = link;
+  assert.ok(!fs.existsSync(path.join(home, '.claude-halfway')));
+  assert.strictEqual(JSON.stringify(settings), listed);
+  assert.ok(fs.existsSync(path.join(mainChats, 'chat')));
+
+  // Email, plan and usage: fresh, reset already passed, another account's cache, unreadable file.
+  const info = (over) => JSON.stringify({
+    oauthAccount: { accountUuid: 'a', emailAddress: 'me@example.com', organizationType: 'claude_max', organizationRateLimitTier: 'default_claude_max_5x' },
+    cachedUsageUtilization: {
+      accountUuid: 'a',
+      fetchedAtMs: Date.now() - 6 * 60000,
+      utilization: {
+        five_hour: { utilization: 42.4, resets_at: new Date(Date.now() - 1000).toISOString() },
+        seven_day: { utilization: 12, resets_at: new Date(Date.now() + 9e6).toISOString() },
+      },
+      ...over,
+    },
+  });
+  const detail = async (text) => {
+    fs.writeFileSync(path.join(shared, '.claude.json'), text);
+    ui.pick = (items) => { shown = items; };
+    await command();
+    return shown.find((i) => i.account === 'Shared').detail;
+  };
+  assert.strictEqual(await detail(info()), 'Not logged in · me@example.com · Max 5x · 5h 0%, week 12% (6 min ago)');
+  assert.strictEqual(await detail(info({ accountUuid: 'b' })), 'Not logged in · me@example.com · Max 5x');
+  assert.strictEqual(await detail(info({ fetchedAtMs: undefined })), 'Not logged in · me@example.com · Max 5x');
+  assert.strictEqual(await detail('{'), 'Not logged in');
+
+  // Rename changes the label only. Remove leaves folder, login and main chats alone, and is not
+  // offered for the account in use or the default login.
+  const press = (label, n) => { ui.pick = (items) => { const i = items.find((x) => x.account === label); return { item: i, button: i.buttons[n] }; }; };
+  press('Shared', 0);
+  ui.input = 'Client';
+  await command();
+  assert.strictEqual(ui.validate('apart'), '"apart" is already used.');
+  assert.strictEqual(settings['claudeAccountSwitcher.accounts'].Client, shared);
+  assert.ok(!('Shared' in settings['claudeAccountSwitcher.accounts']));
+  press('Client', 1);
+  ui.answer = undefined;
+  await command();
+  assert.ok('Client' in settings['claudeAccountSwitcher.accounts'], 'cancel keeps it');
+  ui.answer = 'Remove';
+  await command();
+  assert.ok(!('Client' in settings['claudeAccountSwitcher.accounts']));
+  assert.ok(fs.existsSync(path.join(shared, '.claude.json')));
+  ui.pick = (items) => { shown = items; };
+  await command();
+  assert.deepStrictEqual(shown.filter((i) => i.account && i.buttons.length === 1).map((i) => i.account), ['Default', 'Kept']);
+
+  // Deleting a shared folder by hand removes the link, not the main account's chats.
+  fs.rmSync(shared, { recursive: true });
+  assert.ok(fs.existsSync(path.join(mainChats, 'chat')));
+
   // No account folder or login was touched along the way.
   assert.strictEqual(fs.readFileSync(path.join(dir, '.credentials.json'), 'utf8'), 'secret');
 
+  subscriptions.forEach((s) => s && s.dispose && s.dispose());
   fs.rmSync(home, { recursive: true, force: true });
-  console.log('ok: fresh install, add account, validation, switch, setting shapes, paths');
+  console.log('ok: fresh install, add account, validation, switch, setting shapes, paths, sharing, usage, rename, remove');
 })().catch((e) => { console.error(e); process.exit(1); });

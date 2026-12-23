@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+- Rename and remove accounts with the buttons in the picker. Removing never deletes the folder or its login.
+- Each account shows its email, plan and last known usage (5-hour and weekly limit). The status bar shows the 5-hour
+  limit of the account in use.
+- Adding an account asks whether to share chats, skills, agents and plugins with the default login.
+- macOS: accounts that are signed in no longer show "Not logged in" (not tested on a Mac yet).
+- Step-by-step guide with pictures.
+
 ## 1.2.3
 
 - Adding or switching to an account without a login now asks for the window reload first. Signing in without it could

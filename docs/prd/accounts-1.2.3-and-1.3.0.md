@@ -30,14 +30,14 @@ not seem to vanish when an account is added. For people with two or more Claude 
 
 ### 1.3.0: account management
 1. **Remove and rename** as buttons on each account in the picker. Rename changes the label only. Remove takes the
-   account off the list and says so: the folder and its login stay on disk. Removing the active account switches to
-   Default first.
+   account off the list and says so: the folder and its login stay on disk. The active account and the
+   default login have no remove button.
 2. **Email, plan and usage per account** in the picker, and the active account's 5-hour percentage in the status bar.
    Read from the account info file Claude Code already keeps (`<folder>/.claude.json`, or `~/.claude.json` for the
    default login). Only the account's email and plan and the cached usage are read. A limit whose reset time has
    passed counts as 0%. The age of the numbers is always shown. If the cache belongs to another account, no usage is shown.
-3. **Signed in** means the info file names an email, or the login file exists. This also fixes macOS, where the login
-   is in the Keychain and Swapsy always says "Not logged in".
+3. **Signed in on macOS** means the info file names an email, because the login is in the Keychain there. Elsewhere the
+   login file still decides: a stale email must not skip the safe sign-in question.
 4. **Shared history, asked once per new account.** "Share chats, skills and plugins with your main account?" Yes links
    `projects`, `skills`, `agents` and `plugins` from the default folder into the new one (directory junctions on
    Windows, no admin rights). Only in a folder Swapsy has just created. No keeps the account separate, and the
@@ -47,7 +47,7 @@ not seem to vanish when an account is added. For people with two or more Claude 
 - Calling the usage API with an account's login token. Anthropic's rules forbid third-party developers to "collect,
   store, or intermediate Claude.ai credentials or session tokens".
 - A different account per window (owner's decision), switching automatically at a limit, notifications.
-- Deleting account folders; sharing settings, instructions or MCP servers; linking into folders that already exist.
+- Deleting account folders; sharing settings (except the chat retention value), instructions or MCP servers; linking into folders that already exist.
 - Open VSX: next step after 1.3.0.
 
 ## Done means...
